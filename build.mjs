@@ -1,0 +1,176 @@
+// Turns README.md + days/*.md into a static website in ./site
+// Run: node build.mjs
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, existsSync } from "node:fs";
+import { marked } from "marked";
+
+const ROOT = new URL("./", import.meta.url);
+const OUT = new URL("./site/", ROOT);
+const REPO = "https://github.com/jerry5379/fullstack-ai-roadmap";
+
+const PHASES = [
+  [1, 7, "🌐 Web foundations"],
+  [8, 14, "🐍 Python + TypeScript"],
+  [15, 20, "⚛️ React + Next.js"],
+  [21, 28, "🗄️ Backend + databases"],
+  [29, 35, "🚀 DevOps"],
+  [36, 47, "🤖 AI engineering"],
+  [48, 55, "🏛️ System design"],
+  [56, 60, "🎓 Capstone"],
+];
+
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const slug = (s) =>
+  s.toLowerCase().replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+// ---- read day files ----
+const dayDir = new URL("./days/", ROOT);
+const days = existsSync(dayDir)
+  ? readdirSync(dayDir)
+      .filter((f) => /^day-\d\d\.md$/.test(f))
+      .sort()
+      .map((f) => {
+        const md = readFileSync(new URL(f, dayDir), "utf8");
+        const n = Number(f.slice(4, 6));
+        const h1 = (md.match(/^#\s+(.+)$/m) || [, `Day ${n}`])[1].trim();
+        const title = h1.replace(/^Day\s+\d+\s*[—–-]\s*/, "");
+        return { n, file: f, md, title, href: `days/day-${String(n).padStart(2, "0")}.html` };
+      })
+  : [];
+
+// ---- markdown renderer ----
+function render(md, { depthPrefix }) {
+  const r = new marked.Renderer();
+  const toc = [];
+  r.heading = function ({ tokens, depth }) {
+    const text = this.parser.parseInline(tokens);
+    const id = slug(text);
+    if (depth === 2) toc.push({ id, text });
+    return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true">#</a>${text}</h${depth}>\n`;
+  };
+  r.code = function ({ text, lang }) {
+    const l = (lang || "").split(/\s/)[0];
+    if (l === "mermaid") return `<pre class="mermaid">${esc(text)}</pre>\n`;
+    return `<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-${esc(l || "plaintext")}">${esc(text)}</code></pre></div>\n`;
+  };
+  r.link = function ({ href, title, tokens }) {
+    const text = this.parser.parseInline(tokens);
+    let h = href || "";
+    // internal markdown links -> html pages
+    if (!/^[a-z]+:/i.test(h) && !h.startsWith("#")) {
+      h = h.replace(/(^|\/)README\.md/, "$1index.html").replace(/\.md(#|$)/, ".html$1");
+      if (/^(\.\/)?days\//.test(h)) h = depthPrefix + h.replace(/^\.\//, "");
+      else if (/^day-\d\d\.html/.test(h)) h = depthPrefix + "days/" + h;
+      else if (!/\.html/.test(h)) h = `${REPO}/blob/main/${h.replace(/^\.\//, "")}`; // source files -> GitHub
+    }
+    const ext = /^https?:/.test(h) ? ' target="_blank" rel="noopener"' : "";
+    return `<a href="${esc(h)}"${title ? ` title="${esc(title)}"` : ""}${ext}>${text}</a>`;
+  };
+  const html = marked.parse(md, { renderer: r, gfm: true });
+  return { html, toc };
+}
+
+// ---- layout ----
+function navHtml(prefix, current) {
+  const have = new Set(days.map((d) => d.n));
+  return PHASES.map(([a, b, name]) => {
+    const items = [];
+    for (let n = a; n <= b; n++) {
+      const d = days.find((x) => x.n === n);
+      const label = d ? esc(d.title) : "Coming soon";
+      const cls = ["nd", n === current ? "cur" : "", have.has(n) ? "" : "soon"].join(" ").trim();
+      items.push(
+        d
+          ? `<a class="${cls}" data-nav-day="${n}" href="${prefix}${d.href}"><b>${n}</b>${label}</a>`
+          : `<span class="${cls}"><b>${n}</b>${label}</span>`
+      );
+    }
+    const open = current >= a && current <= b ? " open" : current === 0 ? "" : "";
+    return `<details${open}><summary>${name} <small>Days ${a}–${b}</small></summary>${items.join("")}</details>`;
+  }).join("\n");
+}
+
+function page({ title, body, prefix, current, toc = [], prev, next, editPath }) {
+  const tocHtml = toc.length
+    ? `<div class="toc"><strong>On this page</strong>${toc.map((t) => `<a href="#${t.id}">${t.text}</a>`).join("")}</div>`
+    : "";
+  const doneBox = current
+    ? `<label class="donebox"><input type="checkbox" id="done" data-day="${current}"> I finished Day ${current} 🎉</label>`
+    : "";
+  const pn = current
+    ? `<div class="pn">${prev ? `<a href="${prefix}${prev.href}">← Day ${prev.n}: ${esc(prev.title)}</a>` : "<span></span>"}${
+        next ? `<a href="${prefix}${next.href}">Day ${next.n}: ${esc(next.title)} →</a>` : "<span></span>"
+      }</div>`
+    : "";
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="60 days to full-stack + AI engineer + system architect + DevOps. Explained simply, built for real, shipped every day.">
+<link rel="stylesheet" href="${prefix}assets/style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github-dark.min.css">
+</head>
+<body>
+<header>
+  <button id="menu" aria-label="Open menu">☰</button>
+  <a class="brand" href="${prefix}index.html">60 Days · Full-Stack + AI + DevOps</a>
+  <div class="prog" title="Your progress (saved in this browser)"><div class="bar"><i id="fill"></i></div><span id="pct">0/60</span></div>
+</header>
+<div class="wrap">
+  <nav id="nav"><a class="home" href="${prefix}index.html">🏠 Start here</a>${navHtml(prefix, current)}</nav>
+  <main>
+    ${tocHtml}
+    <article>${body}</article>
+    ${doneBox}
+    ${pn}
+    <p class="edit"><a href="${REPO}/blob/main/${editPath}" target="_blank" rel="noopener">View / edit this page on GitHub</a></p>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/dockerfile.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/nginx.min.js"></script>
+<script src="${prefix}assets/app.js"></script>
+<script type="module">
+if (document.querySelector("pre.mermaid")) {
+  const { default: mermaid } = await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs");
+  mermaid.initialize({ startOnLoad: false, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" });
+  await mermaid.run({ querySelector: "pre.mermaid" });
+}
+</script>
+</body>
+</html>`;
+}
+
+// ---- build ----
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(new URL("./days/", OUT), { recursive: true });
+mkdirSync(new URL("./assets/", OUT), { recursive: true });
+writeFileSync(new URL("./assets/style.css", OUT), readFileSync(new URL("./web/style.css", ROOT)));
+writeFileSync(new URL("./assets/app.js", OUT), readFileSync(new URL("./web/app.js", ROOT)));
+
+const home = render(readFileSync(new URL("./README.md", ROOT), "utf8"), { depthPrefix: "" });
+writeFileSync(
+  new URL("./index.html", OUT),
+  page({ title: "60 Days to Full-Stack + AI Engineer + System Architect", body: home.html, prefix: "", current: 0, editPath: "README.md" })
+);
+
+days.forEach((d, i) => {
+  const { html, toc } = render(d.md, { depthPrefix: "../" });
+  writeFileSync(
+    new URL(`./${d.href}`, OUT),
+    page({
+      title: `Day ${d.n} — ${d.title} · 60 Days`,
+      body: html,
+      prefix: "../",
+      current: d.n,
+      toc,
+      prev: days[i - 1],
+      next: days[i + 1],
+      editPath: `days/${d.file}`,
+    })
+  );
+});
+
+writeFileSync(new URL("./.nojekyll", OUT), "");
+console.log(`Built site/: home + ${days.length} day pages`);

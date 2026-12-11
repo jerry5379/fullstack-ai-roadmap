@@ -1,0 +1,43 @@
+# CI/CD for this course website.
+# Every push to main: install deps -> build Markdown into HTML -> publish to GitHub Pages.
+name: Build and deploy site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # lets you re-run it by hand from the Actions tab
+
+permissions:
+  contents: read
+  pages: write     # allowed to publish to GitHub Pages
+  id-token: write  # proves to Pages that this workflow is who it says it is
+
+concurrency:
+  group: pages
+  cancel-in-progress: true # a newer push replaces an older, still-running deploy
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node build.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
