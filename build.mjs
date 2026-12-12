@@ -37,6 +37,13 @@ const days = existsSync(dayDir)
       })
   : [];
 
+// Every day must exist: never publish a "coming soon" placeholder.
+const missing = Array.from({ length: 60 }, (_, i) => i + 1).filter((n) => !days.some((d) => d.n === n));
+if (missing.length) {
+  console.error(`Missing lessons for day(s): ${missing.join(", ")}`);
+  process.exit(1);
+}
+
 // ---- markdown renderer ----
 function render(md, { depthPrefix }) {
   const r = new marked.Renderer();
@@ -60,7 +67,7 @@ function render(md, { depthPrefix }) {
       h = h.replace(/(^|\/)README\.md/, "$1index.html").replace(/\.md(#|$)/, ".html$1");
       if (/^(\.\/)?days\//.test(h)) h = depthPrefix + h.replace(/^\.\//, "");
       else if (/^day-\d\d\.html/.test(h)) h = depthPrefix + "days/" + h;
-      else if (!/\.html/.test(h)) h = `${REPO}/blob/main/${h.replace(/^\.\//, "")}`; // source files -> GitHub
+      else if (!/\.html/.test(h)) h = `${REPO}/blob/main/${h.replace(/^(\.\.?\/)+/, "")}`; // source files -> GitHub
     }
     const ext = /^https?:/.test(h) ? ' target="_blank" rel="noopener"' : "";
     return `<a href="${esc(h)}"${title ? ` title="${esc(title)}"` : ""}${ext}>${text}</a>`;
@@ -71,18 +78,12 @@ function render(md, { depthPrefix }) {
 
 // ---- layout ----
 function navHtml(prefix, current) {
-  const have = new Set(days.map((d) => d.n));
   return PHASES.map(([a, b, name]) => {
     const items = [];
     for (let n = a; n <= b; n++) {
       const d = days.find((x) => x.n === n);
-      const label = d ? esc(d.title) : "Coming soon";
-      const cls = ["nd", n === current ? "cur" : "", have.has(n) ? "" : "soon"].join(" ").trim();
-      items.push(
-        d
-          ? `<a class="${cls}" data-nav-day="${n}" href="${prefix}${d.href}"><b>${n}</b>${label}</a>`
-          : `<span class="${cls}"><b>${n}</b>${label}</span>`
-      );
+      const cls = ["nd", n === current ? "cur" : ""].join(" ").trim();
+      items.push(`<a class="${cls}" data-nav-day="${n}" href="${prefix}${d.href}"><b>${n}</b>${esc(d.title)}</a>`);
     }
     const open = current >= a && current <= b ? " open" : current === 0 ? "" : "";
     return `<details${open}><summary>${name} <small>Days ${a}–${b}</small></summary>${items.join("")}</details>`;

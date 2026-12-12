@@ -2,7 +2,7 @@
 
 A day-by-day course for computer-science students. Each day explains things in plain words with everyday examples, then goes deep with real code, a real-world problem to solve, and something you deploy and push to GitHub.
 
-**Read it online (works on mobile):** https://jerry5379.github.io/fullstack-ai-roadmap/
+**Read it online (works on mobile):** https://fullstack-ai-roadmap.vercel.app/ (mirror: https://jerry5379.github.io/fullstack-ai-roadmap/)
 
 ---
 

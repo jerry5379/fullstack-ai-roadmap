@@ -4,11 +4,7 @@
 
 ## Why this matters in the real world
 
-Before Swiggy builds a new feature like "group ordering", an engineer writes a design doc. Before Razorpay adds a new payment method, there is a design review where senior engineers poke holes in the plan. Google, Uber, Flipkart and Zerodha all have some version of this habit. Why? Because a bug found in a document costs five minutes to fix; the same bug found in production costs a weekend and an apology email.
-
-The second habit good teams have is the **walking skeleton**: on day one, they deploy the thinnest possible version of the whole system — frontend, backend, database, CI — even though it does nothing useful yet. After that, every feature is "just" adding flesh to bones that already work in production. Teams that leave deployment for the last week discover on the last day that the database cannot be reached from the cloud, the CORS headers are wrong and the build takes 40 minutes.
-
-For the next five days you will build **CampusOS**, an AI-powered college assistant that pulls together almost everything from Days 1–55. Today is the most "senior engineer" day of the course: less code, more thinking.
+Before Swiggy builds a new feature like "group ordering", an engineer writes a design doc. Before Razorpay adds a new payment method, there is a design review where senior engineers poke holes in the plan. Google, Uber, Flipkart and Zerodha all have some version of this habit. Why? Because a bug found in a document costs five minutes to fix; the same bug found in production costs a weekend and an apology email. The second habit good teams have is the **walking skeleton**: on day one, they deploy the thinnest possible version of the whole system — frontend, backend, database, CI — even though it does nothing useful yet. After that, every feature is "just" adding flesh to bones that already work in production. Teams that leave deployment for the last week discover on the last day that the database cannot be reached from the cloud, the CORS headers are wrong and the build takes 40 minutes. For the next five days you will build **CampusOS**, an AI-powered college assistant that pulls together almost everything from Days 1–55. Today is the most "senior engineer" day of the course: less code, more thinking.
 
 ## Concepts, explained simply
 
@@ -16,21 +12,17 @@ For the next five days you will build **CampusOS**, an AI-powered college assist
 
 Think of building a house. Nobody hands bricks to masons and says "start". An architect draws a plan first: how many rooms, where the water pipes go, which walls hold up the roof. The plan is cheap to change; the wall is not.
 
-**The engineer's version:** a design doc is a short (2–6 page) written argument that says *what problem we solve, for whom, what we will NOT do, how the system is shaped, what data it stores, what its APIs are, and what could go wrong*. It is not a spec of every button. Its main job is to make **decisions visible** so others can challenge them, and to record *why* a choice was made (future-you will forget).
-
-The single most valuable section is **Non-goals**. Every project dies of scope creep; writing "we will not build attendance tracking" protects you from yourself.
+**The engineer's version:** a design doc is a short (2–6 page) written argument that says *what problem we solve, for whom, what we will NOT do, how the system is shaped, what data it stores, what its APIs are, and what could go wrong*. It is not a spec of every button. Its main job is to make **decisions visible** so others can challenge them, and to record *why* a choice was made (future-you will forget). The single most valuable section is **Non-goals**. Every project dies of scope creep; writing "we will not build attendance tracking" protects you from yourself.
 
 ### Scope: the MVP knife
 
-An MVP (minimum viable product) is the smallest thing a real user would actually use. A useful test: *"If I removed this feature, would my first 5 users still come back tomorrow?"* If yes, cut it.
-
-For CampusOS the core loop is: **a student asks a question about their course → gets a correct, cited answer or a quick human answer on the doubt board**. Everything else is supporting cast.
+An MVP (minimum viable product) is the smallest thing a real user would actually use. A useful test: *"If I removed this feature, would my first 5 users still come back tomorrow?"* If yes, cut it. For CampusOS the core loop is: **a student asks a question about their course → gets a correct, cited answer or a quick human answer on the doubt board**. Everything else is supporting cast.
 
 ### Monorepo vs many repos
 
 A monorepo is one Git repository that holds several apps (frontend, backend, worker, infra). Like a family living in one house: shared kitchen (CI, linting rules, types), one front door (one place to clone).
 
-**The engineer's version:** monorepos make atomic changes easy — one pull request can change the API and the frontend that calls it, and CI tests both together. The cost: CI must be smart about only running what changed (path filters, which you learned on Day 31). Google and Meta run giant monorepos; for a solo capstone, it is clearly the right call.
+**The engineer's version:** monorepos make atomic changes easy — one pull request can change the API and the frontend that calls it, and CI tests both together. The cost: CI must be smart about only running what changed (path filters, which you learned on Day 31). Google and Meta run giant monorepos; for a solo capstone, it is clearly the right call. Big decisions also get an **ADR** (Architecture Decision Record): a tiny file per decision — context, decision, consequences — so "why not Pinecone?" is answered in `docs/adr/0002-pgvector.md`, not by your memory.
 
 ### Walking skeleton
 
@@ -43,10 +35,6 @@ flowchart LR
   A -->|SELECT 1| P[(Postgres + pgvector on Neon)]
   A -->|PING| R[(Redis on Upstash)]
 ```
-
-### Architecture Decision Records (ADRs)
-
-Big decisions ("Postgres for vectors instead of a separate vector DB") get a tiny file each: context, decision, consequences. When someone asks in six months "why not Pinecone?", the answer is in `docs/adr/0002-pgvector.md`, not in your memory.
 
 ## Live example: build it with me
 
@@ -120,43 +108,21 @@ F3 Doubt: POST /doubts → INSERT → PUBLISH course:{id} → every API replica'
 - 5 real students use it twice in one week. - Eval: ≥ 85% correct-with-citation.
 - p95 /ask time-to-first-token < 2.5 s. - Zero unhandled 5xx per day after launch week.
 
-## 11. Open questions
-- Which embedding model? (start local 384-dim; revisit if eval < 85%)
-- Should CRs be able to delete doubts?
+## 11. Open questions — embedding model choice; can CRs delete doubts?
 ```
 
 ### Part 2 — The architecture diagram
 
 ```mermaid
 flowchart TB
-  subgraph Client
-    B[Browser]
-    C[Claude / Cursor]
-  end
-  subgraph Vercel
-    W[Next.js 16 web]
-  end
-  subgraph Backend [Render or Cloud Run]
-    A[FastAPI api x N]
-    K[Arq worker]
-    M[FastMCP server]
-  end
-  P[(Postgres + pgvector)]
-  R[(Redis)]
-  S[(Object storage)]
-  L[LLM API]
-  O[Sentry / Grafana / Langfuse]
-  B --> W --> A
+  B[Browser] --> W[Next.js 16 on Vercel] --> A[FastAPI api x N]
   B <-->|WebSocket| A
-  C -->|MCP over HTTP| M --> P
-  A --> P
-  A <--> R
-  K <--> R
-  K --> S
-  K --> P
-  A --> L
-  A -.-> O
-  K -.-> O
+  C[Claude / Cursor] -->|MCP over HTTP| M[FastMCP server] --> P[(Postgres + pgvector)]
+  A --> P & L[LLM API]
+  A <--> R[(Redis)]
+  K[Arq worker] <--> R
+  K --> S[(Object storage)] & P
+  A & K -.-> O[Sentry / Grafana / Langfuse]
 ```
 
 ### Part 3 — The data model (`apps/api/schema.sql`)
@@ -343,7 +309,6 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Create shared clients ONCE per process, not per request (connection pooling).
@@ -352,7 +317,6 @@ async def lifespan(app: FastAPI):
     yield
     await app.state.engine.dispose()
     await app.state.redis.aclose()
-
 
 app = FastAPI(title="CampusOS API", lifespan=lifespan)
 app.add_middleware(
@@ -363,12 +327,10 @@ app.add_middleware(
     allow_credentials=True,
 )
 
-
 @app.get("/healthz")
 async def healthz() -> dict:
     # Liveness: "is the process alive?" Must NOT touch the DB, or a DB blip restarts all pods.
     return {"ok": True}
-
 
 @app.get("/readyz")
 async def readyz() -> dict:
@@ -432,7 +394,6 @@ export default async function Home() {
 **Stretch goals:**
 - Ask two classmates to review the design doc via GitHub PR comments; resolve every comment.
 - Add a "capacity estimate" section: students × questions/day × tokens/question → monthly LLM cost.
-- Generate TypeScript types from FastAPI's OpenAPI schema (`npx openapi-typescript`).
 
 ## Step-by-step plan
 
@@ -443,8 +404,7 @@ export default async function Home() {
 5. Write the API table; check every row has an auth rule.
 6. Create the monorepo, compose file, skeleton API and page. Run both locally.
 7. Create Neon project → run `CREATE EXTENSION vector;`. Create Upstash Redis.
-8. Deploy API (Render: root dir `apps/api`, start command below). Deploy web on Vercel (root dir `apps/web`).
-9. Open the Vercel URL. You should see `"pgvector": "0.8.x"`. Screenshot it for your README.
+8. Deploy API (Render, root dir `apps/api`) and web (Vercel, root dir `apps/web`). Open the Vercel URL: you should see `"pgvector": "0.8.x"`. Screenshot it for your README.
 
 ## Ship it: deploy + push to GitHub
 
@@ -454,9 +414,7 @@ gh repo create campusos --public --source=. --push
 
 Render web service (API): root directory `apps/api`, build `pip install uv && uv sync --frozen`, start `uv run fastapi run src/campusos/main.py --port $PORT`. Env vars: `DATABASE_URL` (Neon URL, rewritten to `postgresql+asyncpg://...`; asyncpg wants `ssl=require` instead of `sslmode=require`), `REDIS_URL` (Upstash `rediss://` URL), `WEB_ORIGIN` (your Vercel URL).
 
-Vercel: import repo, set **Root Directory** = `apps/web`, env var `API_URL` = Render URL. Free-tier limits change often; check each provider's pricing page.
-
-README must contain: one-paragraph pitch, the architecture diagram, links to the live site and design doc, local setup (`docker compose up -d`, `uv run ...`, `npm run dev`), and the status of each component.
+Vercel: import repo, set **Root Directory** = `apps/web`, env var `API_URL` = Render URL. Free-tier limits change often; check each provider's pricing page. README must contain: one-paragraph pitch, the architecture diagram, links to the live site and design doc, local setup (`docker compose up -d`, `uv run ...`, `npm run dev`), and the status of each component.
 
 ## How professionals do it (going deeper)
 
@@ -482,9 +440,6 @@ README must contain: one-paragraph pitch, the architecture diagram, links to the
 
 5. What is a walking skeleton and what class of bugs does it catch early?
 <details><summary>Answer</summary>A thin end-to-end deployment touching every layer. It catches integration and environment bugs — DNS, CORS, env vars, SSL, drivers, build config — that unit tests never see.</details>
-
-6. Why is `chunks.course_id` duplicated when it can be derived from `documents`?
-<details><summary>Answer</summary>Denormalisation for the hot path: retrieval filters by course on every ask; avoiding a join keeps the query simple and fast. The cost is keeping it consistent, which is easy since chunks are written once by the worker.</details>
 
 ## Learn more
 

@@ -338,7 +338,7 @@ docker compose up -d --scale api=3
 k6 run load.js
 ```
 
-Here is the *shape* of what one laptop run produced. Your absolute numbers will be different; the shape is the point:
+Here is the *shape* of result to expect (illustrative numbers; yours depend on your machine, and the shape is the point):
 
 | Replicas | Peak RPS before errors | p50 | p95 | p99 | First thing to saturate |
 |---|---|---|---|---|---|
