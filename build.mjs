@@ -44,8 +44,47 @@ if (missing.length) {
   process.exit(1);
 }
 
+// ---- quiz bank for the game layer (Check yourself questions) ----
+const phaseOf = (n) => PHASES.findIndex(([a, b]) => n >= a && n <= b);
+function shortAnswer(a) {
+  const parts = a.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+(?=[A-Z(`*"])/);
+  let out = "";
+  for (const p of parts) {
+    if (out && (out + " " + p).length > 230) break;
+    out = out ? out + " " + p : p;
+    if (out.length >= 90) break;
+  }
+  if (out.length > 260) {
+    out = out.slice(0, 250).replace(/\s+\S*$/, "") + "…";
+    if ((out.match(/`/g) || []).length % 2) out = out.replace(/`([^`]*)$/, "$1");
+  }
+  return out;
+}
+const QUIZ = [];
+for (const d of days) {
+  const m = d.md.match(/^## Check yourself\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  if (!m) continue;
+  for (const chunk of m[1].split("</details>")) {
+    const k = chunk.indexOf("<details><summary>Answer</summary>");
+    if (k < 0) continue;
+    const before = chunk.slice(0, k);
+    const qm = before.match(/(?:^|\n)\s*\d+\.\s+([\s\S]*)$/);
+    const q = (qm ? qm[1] : before).trim();
+    const a = chunk.slice(k + "<details><summary>Answer</summary>".length).trim();
+    if (!q || !a || q.includes("```") || q.length > 420) continue;
+    QUIZ.push({ d: d.n, p: phaseOf(d.n), q: marked.parseInline(q), a: marked.parseInline(shortAnswer(a)) });
+  }
+}
+const COURSE_JSON = JSON.stringify({
+  phases: PHASES.map(([a, b, name]) => ({ a, b, name })),
+  titles: Object.fromEntries(days.map((d) => [d.n, d.title])),
+}).replace(/</g, "\\u003c");
+
 // ---- markdown renderer ----
 function render(md, { depthPrefix }) {
+  // quiz answers: render their markdown (backticks, bold) and tag them so the game layer can find them
+  md = md.replace(/<details><summary>Answer<\/summary>([\s\S]*?)<\/details>/g, (_, a) =>
+    `<details class="qa"><summary>Answer</summary>${marked.parseInline(a.trim())}</details>`);
   const r = new marked.Renderer();
   const toc = [];
   r.heading = function ({ tokens, depth }) {
@@ -90,7 +129,7 @@ function navHtml(prefix, current) {
   }).join("\n");
 }
 
-function page({ title, body, prefix, current, toc = [], prev, next, editPath }) {
+function page({ title, body, prefix, current, toc = [], prev, next, editPath, extraScript }) {
   const tocHtml = toc.length
     ? `<div class="toc"><strong>On this page</strong>${toc.map((t) => `<a href="#${t.id}">${t.text}</a>`).join("")}</div>`
     : "";
@@ -116,10 +155,11 @@ function page({ title, body, prefix, current, toc = [], prev, next, editPath }) 
 <header>
   <button id="menu" aria-label="Open menu">☰</button>
   <a class="brand" href="${prefix}index.html">60 Days · Full-Stack + AI + DevOps</a>
-  <div class="prog" title="Your progress (saved in this browser)"><div class="bar"><i id="fill"></i></div><span id="pct">0/60</span></div>
+  <a class="chip" href="${prefix}arcade.html" title="Your level, XP and streak (saved in this browser)"><span id="lvl">Lv 1</span><span class="xpbar"><i id="xpfill"></i></span><span id="streak">🔥 0</span></a>
+  <div class="prog" title="Days finished"><div class="bar"><i id="fill"></i></div><span id="pct">0/60</span></div>
 </header>
 <div class="wrap">
-  <nav id="nav"><a class="home" href="${prefix}index.html">🏠 Start here</a>${navHtml(prefix, current)}</nav>
+  <nav id="nav"><a class="home" href="${prefix}index.html">🏠 Start here</a><a class="home" href="${prefix}arcade.html">🎮 Arcade &amp; badges</a>${navHtml(prefix, current)}</nav>
   <main>
     ${tocHtml}
     <article>${body}</article>
@@ -128,10 +168,11 @@ function page({ title, body, prefix, current, toc = [], prev, next, editPath }) 
     <p class="edit"><a href="${REPO}/blob/main/${editPath}" target="_blank" rel="noopener">View / edit this page on GitHub</a></p>
   </main>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/highlight.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/dockerfile.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/nginx.min.js"></script>
-<script src="${prefix}assets/app.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/languages/dockerfile.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/languages/nginx.min.js"></script>
+<script>window.COURSE=${COURSE_JSON};window.PREFIX=${JSON.stringify(prefix)};</script>
+<script src="${prefix}assets/app.js"></script>${extraScript ? `\n<script src="${prefix}assets/${extraScript}"></script>` : ""}
 <script type="module">
 if (document.querySelector("pre.mermaid")) {
   const { default: mermaid } = await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs");
@@ -149,11 +190,24 @@ mkdirSync(new URL("./days/", OUT), { recursive: true });
 mkdirSync(new URL("./assets/", OUT), { recursive: true });
 writeFileSync(new URL("./assets/style.css", OUT), readFileSync(new URL("./web/style.css", ROOT)));
 writeFileSync(new URL("./assets/app.js", OUT), readFileSync(new URL("./web/app.js", ROOT)));
+writeFileSync(new URL("./assets/arcade.js", OUT), readFileSync(new URL("./web/arcade.js", ROOT)));
+writeFileSync(new URL("./assets/quiz.json", OUT), JSON.stringify(QUIZ));
+writeFileSync(
+  new URL("./arcade.html", OUT),
+  page({
+    title: "Arcade · 60 Days",
+    body: `<h1>🎮 Arcade</h1><p>Play with everything you've learned. Every game uses the real "Check yourself" questions from the lessons, so playing <em>is</em> revising.</p><div id="arcade"><p>Loading games…</p></div>`,
+    prefix: "",
+    current: 0,
+    editPath: "web/arcade.js",
+    extraScript: "arcade.js",
+  })
+);
 
 const home = render(readFileSync(new URL("./README.md", ROOT), "utf8"), { depthPrefix: "" });
 writeFileSync(
   new URL("./index.html", OUT),
-  page({ title: "60 Days to Full-Stack + AI Engineer + System Architect", body: home.html, prefix: "", current: 0, editPath: "README.md" })
+  page({ title: "60 Days to Full-Stack + AI Engineer + System Architect", body: `<div id="dash"></div>` + home.html, prefix: "", current: 0, editPath: "README.md" })
 );
 
 days.forEach((d, i) => {
@@ -174,4 +228,4 @@ days.forEach((d, i) => {
 });
 
 writeFileSync(new URL("./.nojekyll", OUT), "");
-console.log(`Built site/: home + ${days.length} day pages`);
+console.log(`Built site/: home + arcade + ${days.length} day pages, ${QUIZ.length} quiz questions`);

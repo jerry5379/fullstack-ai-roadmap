@@ -16,6 +16,8 @@ You will **not** be a senior engineer yet. That takes years of real work. This c
 
 **Time:** about 4–6 hours a day: 1 hour learning, 3–4 hours building, 30 minutes deploying, 15 minutes writing the README.
 
+**Learn like a game:** every lesson has quests (read, beat the quiz, ship) that earn XP. Level up from *Curious Beginner* to *System Architect*, keep a 🔥 daily streak, unlock 22 badges, and play the [🎮 Arcade](arcade.html): a Daily Challenge, Quick Fire, and 8 boss battles built from the course's own quiz questions. Progress is saved in your browser.
+
 **Golden rule:** every day ends with a live link and a GitHub commit, even if the project is small.
 
 ---
